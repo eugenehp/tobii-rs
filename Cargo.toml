@@ -1,0 +1,171 @@
+[package]
+name          = "tobii"
+version       = "0.1.0"
+edition       = "2021"
+rust-version  = "1.85"
+description   = "Tobii Pro Glasses 2, 3 and X in pure Rust: control, live data and video, recordings, and gaze analysis (I-VT, I2MC, blinks, AOIs)"
+keywords      = ["eye-tracking", "gaze", "tobii", "fixations", "glasses"]
+categories    = ["science", "hardware-support", "command-line-utilities"]
+license       = "Apache-2.0"
+repository    = "https://github.com/eugenehp/tobii-rs"
+homepage      = "https://github.com/eugenehp/tobii-rs"
+documentation = "https://docs.rs/tobii"
+readme        = "README.md"
+# What a package carries: the code, its tests and examples, the README and
+# licence. Not docs/, the README's pictures.
+include       = ["/src", "/tests", "/examples", "/README.md", "/CHANGELOG.md", "/LICENSE"]
+# `cargo run -- scan` is the CLI; the TUI is `cargo run --bin tobii-tui`.
+default-run   = "tobii"
+
+# ── Library target ────────────────────────────────────────────────────────────
+# Downstream crates depend on this target; the TUI binary below is separate.
+
+[lib]
+name = "tobii"
+path = "src/lib.rs"
+
+# ── Binary targets ────────────────────────────────────────────────────────────
+
+# Headless CLI: discover, connect, and print what the glasses send.
+[[bin]]
+name = "tobii"
+path = "src/main.rs"
+
+# Full-screen ratatui TUI — requires the `tui` feature (enabled by default).
+[[bin]]
+name = "tobii-tui"
+path = "src/bin/tui.rs"
+required-features = ["tui"]
+
+# ── Features ──────────────────────────────────────────────────────────────────
+#
+# tui (default) — pulls in ratatui + crossterm for the terminal UI binary.
+#
+# Library consumers that don't need the TUI can opt out:
+#
+#   [dependencies]
+#   tobii = { version = "0.1", default-features = false }
+
+[features]
+default = ["tui", "video"]
+tui     = ["dep:ratatui", "dep:crossterm"]
+# Video: export with the gaze point drawn in, replay, and live view. Codecs
+# come from threers — pure-Rust H.264 encoding, decoding and MP4 muxing
+# everywhere, and VideoToolbox decoding on macOS.
+video   = ["dep:threers"]
+# Lab Streaming Layer outlets for gaze, IMU and events, through rlsl — LSL
+# in pure Rust, wire-compatible with liblsl. rlsl is GPL-3.0: a build with
+# this feature is covered by the GPL.
+lsl     = ["dep:rlsl"]
+# Gaze mapped onto a reference image (a snapshot, a poster, a screen): ORB
+# features and RANSAC homographies from opencv-no-c, OpenCV in pure Rust.
+mapping = ["video", "dep:cv-core", "dep:cv-imgcodecs", "dep:cv-calib3d", "dep:cv-features2d"]
+
+# ── Dependencies ──────────────────────────────────────────────────────────────
+
+[dependencies]
+# `net` for the TCP connection under the WebSocket and the mDNS sockets; `time`
+# for request deadlines, keepalives and the scan window.
+tokio = { version = "1", features = ["rt", "rt-multi-thread", "time", "macros", "sync", "net", "fs", "io-util", "process"] }
+# The glasses speak plain `ws://` only, so no TLS backend is compiled in.
+tokio-tungstenite = { version = "0.28", default-features = false, features = ["connect", "handshake"] }
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+# Recording files are served over plain HTTP from the same port as the
+# WebSocket. hyper's bare HTTP/1 connection rather than a full client: the
+# socket is opened here, for the same reason as the WebSocket's — a URL cannot
+# carry a link-local IPv6 address's interface scope.
+hyper          = { version = "1", features = ["client", "http1"] }
+hyper-util     = { version = "0.1", features = ["tokio"] }
+http-body-util = "0.1"
+# The gaze, IMU and event files on the SD card are gzipped JSON lines.
+flate2 = "1"
+# Recording metadata is stored base64-encoded.
+base64 = "0.22"
+# mDNS has to go out of every interface, with the multicast interface chosen
+# explicitly — neither std nor tokio exposes `IP_MULTICAST_IF`.
+socket2 = { version = "0.6", features = ["all"] }
+# IPv4 addresses per interface. Not IPv6: on macOS it leaves out link-local
+# addresses, which are the very ones a cable-connected unit is reached on, so
+# IPv6 goes by interface index instead (`if_nameindex`, from libc).
+if-addrs = "0.14"
+log        = "0.4"
+serde      = { version = "1", features = ["derive"] }
+# `preserve_order` so `--raw` lines lead with their "type", as written.
+serde_json = { version = "1", features = ["preserve_order"] }
+anyhow     = "1"
+
+# OpenCV in pure Rust (opencv-no-c, Apache-2.0), for the `mapping` feature:
+# ORB features, RANSAC homographies, image files.
+cv-core       = { package = "opencv-no-c-core", version = "0.1", optional = true }
+cv-imgcodecs  = { package = "opencv-no-c-imgcodecs", version = "0.1", optional = true }
+cv-calib3d    = { package = "opencv-no-c-calib3d", version = "0.1", optional = true }
+cv-features2d = { package = "opencv-no-c-features2d", version = "0.1", optional = true }
+
+# Lab Streaming Layer in pure Rust, for the `lsl` feature.
+rlsl = { version = "0.0.5", optional = true }
+
+# threers, for its codecs only: no default features, so no window or loaders.
+# Its `video` feature carries the decoders (it has no dependencies of its own).
+threers = { version = "0.0.6", default-features = false, features = ["native-codec", "video"], optional = true }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+threers = { version = "0.0.6", default-features = false, features = ["native-codec", "video", "videotoolbox"], optional = true }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+# Reads RUST_LOG and writes to stderr, for the binaries only.
+env_logger = "0.11"
+
+# TUI (feature = "tui", on by default).
+ratatui   = { version = "0.30.0", features = ["crossterm"], optional = true }
+crossterm = { version = "0.29", optional = true }
+
+# ── Lints ─────────────────────────────────────────────────────────────────────
+#
+# Clippy's defaults, plus the pedantic lints this code holds to. Not taken
+# from pedantic: numeric casts (signal and codec code converts between f64,
+# i64 and f32 on purpose), `mul_add` (it changes results the formats are
+# tested bit for bit on), `clone_into` (`x = y.to_owned()` reads better),
+# items after statements and identical match arms (route tables in the mock
+# unit read one path per line), and `# Errors` sections on every `Result`.
+
+[lints.rust]
+unsafe_op_in_unsafe_fn = "warn"
+
+[lints.clippy]
+use_self                          = "warn"
+cast_lossless                     = "warn"
+redundant_clone                   = "warn"
+redundant_closure_for_method_calls = "warn"
+unnested_or_patterns              = "warn"
+semicolon_if_nothing_returned     = "warn"
+derive_partial_eq_without_eq      = "warn"
+doc_markdown                      = "warn"
+needless_raw_string_hashes        = "warn"
+explicit_iter_loop                = "warn"
+implicit_clone                    = "warn"
+manual_string_new                 = "warn"
+redundant_else                    = "warn"
+
+# ── Profiles ──────────────────────────────────────────────────────────────────
+
+# The codecs and gzip are hot loops that run 10–50× slower unoptimised, which
+# makes debug builds of export, replay and the video tests crawl. Optimise
+# them even in dev builds; tobii itself stays quick to compile and debug.
+[profile.dev.package.threers]
+opt-level = 3
+[profile.dev.package.miniz_oxide]
+opt-level = 3
+
+[[example]]
+name = "export"
+required-features = ["video"]
+
+[[example]]
+name = "heatmap"
+required-features = ["video"]
+
+[package.metadata.docs.rs]
+# Everything but `lsl`, which is GPL-3.0.
+features = ["video", "mapping"]
