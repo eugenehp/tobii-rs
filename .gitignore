@@ -1,0 +1,5 @@
+.DS_Store
+target
+tobii-tui.log
+# Tobii's app bundle: the protocol reference, not ours to redistribute.
+original/
