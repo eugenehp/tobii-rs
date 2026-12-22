@@ -2,13 +2,13 @@
 name          = "tobii"
 version       = "0.1.0"
 edition       = "2021"
+authors       = ["Eugene Hauptmann"]
 rust-version  = "1.85"
 description   = "Tobii Pro Glasses 2, 3 and X in pure Rust: control, live data and video, recordings, and gaze analysis (I-VT, I2MC, blinks, AOIs)"
 keywords      = ["eye-tracking", "gaze", "tobii", "fixations", "glasses"]
 categories    = ["science", "hardware-support", "command-line-utilities"]
 license       = "Apache-2.0"
 repository    = "https://github.com/eugenehp/tobii-rs"
-homepage      = "https://github.com/eugenehp/tobii-rs"
 documentation = "https://docs.rs/tobii"
 readme        = "README.md"
 # What a package carries: the code, its tests and examples, the README and
