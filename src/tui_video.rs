@@ -134,13 +134,23 @@ mod imp {
         /// Play `video`, drawing `gaze` (empty when it is already in the
         /// picture).
         pub fn open(name: String, video: &Path, gaze: Vec<GazeSample>, temp: bool) -> anyhow::Result<Self> {
-            let mut reader = VideoReader::open(video)?;
-            let duration = reader.duration();
+            // Opened here to report a bad file at once (and for its length),
+            // and again on the thread: a decoder may hold a hardware
+            // accelerator that cannot move between threads.
+            let duration = VideoReader::open(video)?.duration();
+            let path = video.to_path_buf();
             let track = GazeTrack::new(&gaze);
             let shared = Arc::new(Mutex::new(Shared { state: Some(ReplayState { name, position: 0.0, duration, paused: false }), ..Default::default() }));
             let (tx, rx) = mpsc::channel();
             let s = Arc::clone(&shared);
             std::thread::Builder::new().name("tobii replay".into()).spawn(move || {
+                let mut reader = match VideoReader::open(&path) {
+                    Ok(r) => r,
+                    Err(e) => {
+                        s.lock().unwrap().error = Some(format!("{e:#}"));
+                        return;
+                    }
+                };
                 let style = OverlayStyle::default();
                 let mut paused = false;
                 // Wall-clock instant at which video time `origin` plays.
